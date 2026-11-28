@@ -3,14 +3,26 @@ import os
 import json
 import time
 import requests
+import streamlit as st
 
 from dotenv import load_dotenv
 from langchain.tools import tool
 
-# Load environment variables
+# Load environment variables from .env (for local use)
 load_dotenv()
 
-WEATHER_API_KEY = os.getenv("WEATHER_API_KEY")
+
+def get_weather_api_key():
+    """
+    Read WeatherAPI key from Streamlit Secrets or local .env file.
+    """
+
+    try:
+        key = st.secrets.get("WEATHER_API_KEY")
+    except Exception:
+        key = None
+
+    return key or os.getenv("WEATHER_API_KEY")
 
 
 @tool
@@ -20,13 +32,18 @@ def get_weather_forecast(city: str) -> str:
     for any city in the world using WeatherAPI.
     """
 
-    if not WEATHER_API_KEY:
-        return "Error: WEATHER_API_KEY is missing from .env file."
+    api_key = get_weather_api_key()
+
+    if not api_key:
+        return (
+            "Error: WEATHER_API_KEY is missing from "
+            "Streamlit Secrets or .env file."
+        )
 
     url = "https://api.weatherapi.com/v1/forecast.json"
 
     params = {
-        "key": WEATHER_API_KEY,
+        "key": api_key,
         "q": city,
         "days": 2,
         "alerts": "yes",
@@ -50,18 +67,16 @@ def get_weather_forecast(city: str) -> str:
         location = data["location"]
         current = data["current"]
 
-        # Get next 24 hours of forecast
+        # Get next 24 hours of hourly forecast
         current_time = int(time.time())
         next_24_hours = []
 
         for forecast_day in data["forecast"]["forecastday"]:
-
             for hour in forecast_day.get("hour", []):
 
                 hour_time = hour.get("time_epoch", 0)
 
                 if current_time <= hour_time <= current_time + 86400:
-
                     next_24_hours.append({
                         "time": hour["time"],
                         "temperature_c": hour["temp_c"],
@@ -129,18 +144,23 @@ def get_weather_forecast(city: str) -> str:
     except (KeyError, ValueError, TypeError) as error:
         return f"Weather data processing error: {str(error)}"
 
+
 def get_weather_data(city: str) -> dict:
     """
     Fetch structured weather data for the Streamlit dashboard.
     """
 
-    if not WEATHER_API_KEY:
-        raise ValueError("WEATHER_API_KEY is missing from .env file.")
+    api_key = get_weather_api_key()
+
+    if not api_key:
+        raise ValueError(
+            "WEATHER_API_KEY is missing from Streamlit Secrets or .env file."
+        )
 
     url = "https://api.weatherapi.com/v1/forecast.json"
 
     params = {
-        "key": WEATHER_API_KEY,
+        "key": api_key,
         "q": city,
         "days": 2,
         "alerts": "yes",
@@ -148,6 +168,7 @@ def get_weather_data(city: str) -> dict:
     }
 
     response = requests.get(url, params=params, timeout=20)
+
     data = response.json()
 
     if "error" in data:
